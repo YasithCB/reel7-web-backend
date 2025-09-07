@@ -1,45 +1,51 @@
 import express from "express";
-import fetch from "node-fetch";
-import dotenv from "dotenv";
+import fs from "fs";
+import cors from "cors";
 
-dotenv.config();
 const app = express();
-const PORT = process.env.PORT || 5000;
-const BOT_TOKEN = process.env.BOT_TOKEN;
-const CHANNEL_ID = process.env.CHANNEL_ID;
+const PORT = 5000;
 
-// Search endpoint
-app.get("/api/search", async (req, res) => {
-    const query = req.query.name?.toLowerCase();
-    if (!query) return res.json({ exists: false });
+// Enable CORS for all origins
+app.use(cors());
 
-    try {
-        const url = `https://api.telegram.org/bot${BOT_TOKEN}/getUpdates`;
-        const response = await fetch(url);
-        const data = await response.json();
+// OR only allow your frontend
+// app.use(cors({ origin: "http://localhost:3000" }));
 
-        const messages = data.result.map(r => r.message).filter(Boolean);
+// Load movies from JSON
+let movies = JSON.parse(fs.readFileSync("movies.json", "utf-8"));
 
-        const found = messages.find(m => {
-            const textMatch = m.text && m.text.toLowerCase().includes(query);
-            const captionMatch = m.caption && m.caption.toLowerCase().includes(query);
-            const docMatch =
-                m.document && m.document.file_name &&
-                m.document.file_name.toLowerCase().includes(query);
-            return textMatch || captionMatch || docMatch;
-        });
-
-        if (found) {
-            const link = `https://t.me/${CHANNEL_ID}/${found.message_id}`;
-            return res.json({ exists: true, link });
-        }
-
-        res.json({ exists: false });
-    } catch (err) {
-        console.error(err);
-        res.status(500).json({ error: "Server error" });
-    }
+// Middleware for logging every request
+app.use((req, res, next) => {
+    const time = new Date().toISOString();
+    console.log(`[${time}] ${req.method} ${req.url}`);
+    next();
 });
 
+app.get("/movie", (req, res) => {
+    const movieName = req.query.name?.toLowerCase();
 
-app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+    if (!movieName) {
+        console.warn("❌ No movie name provided in query.");
+        return res.status(400).json({ error: "Movie name is required" });
+    }
+
+    console.log(`🔍 Searching for movie: "${movieName}"`);
+
+    const movie = movies.find(m =>
+        m.name.toLowerCase().includes(movieName)
+    );
+
+    if (!movie) {
+        console.warn(`⚠️ Movie not found: "${movieName}"`);
+        return res.status(404).json({ error: "Movie not found" });
+    }
+
+    console.log(`✅ Found: ${movie.name} → LinkID : ${movie.linkId}`);
+    res.json({ link: `https://t.me/reel7_by_K9ORA/${movie.linkId}` });
+});
+
+app.listen(PORT, () => {
+    console.log("====================================");
+    console.log(`🚀 Server running on http://localhost:${PORT}`);
+    console.log("====================================");
+});
